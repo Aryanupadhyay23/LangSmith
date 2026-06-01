@@ -1,52 +1,52 @@
-from langchain_openai import ChatOpenAI
-from langchain_core.tools import tool
-import requests
-from langchain_community.tools import DuckDuckGoSearchRun
-from langchain.agents import create_react_agent, AgentExecutor
-from langchain import hub
+import os
 from dotenv import load_dotenv
+from langchain_groq import ChatGroq
+from langchain_core.tools import tool
+from langchain_community.tools import DuckDuckGoSearchRun
+from langchain.agents import create_agent
 
 load_dotenv()
 
+os.environ['LANGCHAIN_PROJECT'] = "Agent"
+
+# Search Tool
 search_tool = DuckDuckGoSearchRun()
 
+# Weather Tool
 @tool
 def get_weather_data(city: str) -> str:
-  """
-  This function fetches the current weather data for a given city
-  """
-  url = f'https://api.weatherstack.com/current?access_key=f07d9636974c4120025fadf60678771b&query={city}'
+    """Fetch current weather data for a city."""
+    
+    url = (
+        "https://api.weatherstack.com/current"
+        "?access_key=f3a054bb6115f732e4ca3a4b9a34ffa2"
+        f"&query={city}"
+    )
+    import requests
+    response = requests.get(url)
+    return str(response.json())
 
-  response = requests.get(url)
-
-  return response.json()
-
-llm = ChatOpenAI()
-
-# Step 2: Pull the ReAct prompt from LangChain Hub
-prompt = hub.pull("hwchase17/react")  # pulls the standard ReAct agent prompt
-
-# Step 3: Create the ReAct agent manually with the pulled prompt
-agent = create_react_agent(
-    llm=llm,
-    tools=[search_tool, get_weather_data],
-    prompt=prompt
+# LLM
+llm = ChatGroq(
+    model="openai/gpt-oss-120b",
+    api_key=os.getenv("GROQ_API_KEY"),
+    temperature=0
 )
 
-# Step 4: Wrap it with AgentExecutor
-agent_executor = AgentExecutor(
-    agent=agent,
+# Agent
+
+agent_executor = create_agent(
+    model=llm,
     tools=[search_tool, get_weather_data],
-    verbose=True,
-    max_iterations=5
+    system_prompt="You are a helpful assistant."
 )
 
-# What is the release date of Dhadak 2?
-# What is the current temp of gurgaon
-# Identify the birthplace city of Kalpana Chawla (search) and give its current temperature.
+# Run
+response = agent_executor.invoke(
+    {
+        "messages": [{"role": "user", "content": "What is the current temp of kurukshetra"}]
+    }
+)
 
-# Step 5: Invoke
-response = agent_executor.invoke({"input": "What is the current temp of gurgaon"})
-print(response)
-
-print(response['output'])
+print("\nFinal Answer:")
+print(response["messages"][-1].content)
